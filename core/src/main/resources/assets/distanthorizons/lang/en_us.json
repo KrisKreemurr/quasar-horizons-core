@@ -61,6 +61,29 @@
   
   "distanthorizons.config.title":
     "Distant Horizons config",
+  "distanthorizons.quasar.page.header":
+    "Distant Horizons",
+  "distanthorizons.quasar.page.rendering":
+    "LOD Rendering",
+  "distanthorizons.quasar.page.distance":
+    "LOD Distance",
+  "distanthorizons.quasar.page.distance.value":
+    "%s chunks",
+  "distanthorizons.quasar.page.quality":
+    "Quality",
+  "distanthorizons.quasar.page.cpu":
+    "CPU Load",
+  "distanthorizons.quasar.page.world_gen":
+    "World Gen",
+  "distanthorizons.quasar.page.gen_progress":
+    "Gen Progress",
+  "distanthorizons.quasar.page.clouds":
+    "LOD Clouds",
+  "distanthorizons.quasar.page.advanced":
+    "Advanced Options...",
+  "distanthorizons.quasar.page.advanced.tooltip":
+    "Every other Distant Horizons setting: graphics, fog, world generator, multiplayer, threads and more. Opens Distant Horizons' own settings screens.",
+  
   "distanthorizons.config.client":
     "Client",
   
