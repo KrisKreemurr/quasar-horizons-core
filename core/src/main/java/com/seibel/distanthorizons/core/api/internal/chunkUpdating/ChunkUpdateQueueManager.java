@@ -239,7 +239,7 @@ public class ChunkUpdateQueueManager implements AutoCloseable
 		{
 			try
 			{
-				this.processQueue();
+				boolean didWork = this.processQueueInternal();
 				
 				// if the queue is empty, 
 				// reduce the rate that we check the queue again
@@ -250,6 +250,13 @@ public class ChunkUpdateQueueManager implements AutoCloseable
 					
 					// clean up to fix expired chunks not being cleaned up if the queue is empty
 					this.queuedChunkWrapperByChunkPos.cleanUp();
+				}
+				else if (!didWork)
+				{
+					// Quasar Horizons: the queue has items but none are ready yet (still debouncing, or the
+					// LOD builder pool is full). Without this the thread spun at 100% of a core and, before
+					// the peek fix, re-queued the same chunk on every spin.
+					Thread.sleep(1);
 				}
 			}
 			catch (InterruptedException ignored)
@@ -263,14 +270,17 @@ public class ChunkUpdateQueueManager implements AutoCloseable
 		}
 	}
 	
-	public void processQueue()
+	public void processQueue() { this.processQueueInternal(); }
+	
+	/** @return true if a chunk was pre-updated or dispatched */
+	private boolean processQueueInternal()
 	{
 		// update the center & max size of the queue manager
 		int maxUpdateSizeMultiplier;
 		if (MC_CLIENT != null && MC_CLIENT.playerExists())
 		{
 			// Local worlds & multiplayer
-			this.setCenter(MC_CLIENT.getPlayerChunkPos());
+			this.setCenterPacked(MC_CLIENT.getPlayerChunkPosPacked());
 			maxUpdateSizeMultiplier = MC_CLIENT.clientConnectedToDedicatedServer() ? 1 : MC_SHARED.getPlayerCount();
 		}
 		else
@@ -290,16 +300,17 @@ public class ChunkUpdateQueueManager implements AutoCloseable
 		// update the necessary chunk(s) //
 		//===============================//
 		
-		this.processQueuedChunkPreUpdate();
-		this.tryDispatchReadyChunkUpdate();
+		boolean preUpdated = this.processQueuedChunkPreUpdate();
+		boolean dispatched = this.tryDispatchReadyChunkUpdate();
+		return preUpdated || dispatched;
 	}
 	
-	private void processQueuedChunkPreUpdate()
+	private boolean processQueuedChunkPreUpdate()
 	{
 		ChunkUpdateData preUpdateData = this.preUpdateQueue.popClosest();
 		if (preUpdateData == null)
 		{
-			return;
+			return false;
 		}
 		
 		IDhLevel dhLevel = preUpdateData.dhLevel;
@@ -319,7 +330,7 @@ public class ChunkUpdateQueueManager implements AutoCloseable
 				if (!hasNewChunkHash)
 				{
 					// do not update the chunk if the hash is the same
-					return;
+					return true;
 				}
 			}
 			
@@ -329,32 +340,32 @@ public class ChunkUpdateQueueManager implements AutoCloseable
 		{
 			LOGGER.error("Unexpected error when pre-updating chunk at pos: [" + chunkWrapper.getChunkPos() + "]", e);
 		}
+		return true;
 	}
 	
-	private void tryDispatchReadyChunkUpdate()
+	private boolean tryDispatchReadyChunkUpdate()
 	{
-		ChunkUpdateData updateData = this.updateQueue.popClosest();
-		if (updateData == null)
+		ChunkUpdateData peekedUpdateData = this.updateQueue.peekClosest();
+		if (peekedUpdateData == null)
 		{
-			return;
+			return false;
 		}
 		
 		// wait for UPDATE_DEBOUNCE_NANOS before updating
 		// the chunk so we can make sure the neighbors are queued
-		long updateWaitNanoTime = System.nanoTime() - updateData.firstQueuedNanoTime;
+		long updateWaitNanoTime = System.nanoTime() - peekedUpdateData.firstQueuedNanoTime;
 		if (updateWaitNanoTime < UPDATE_DEBOUNCE_NANOS)
 		{
-			this.updateQueue.addItem(updateData.chunkWrapper.getChunkPos(), updateData);
-			return;
+			return false;
 		}
 		
 		AbstractExecutorService executor = ThreadPoolUtil.getChunkToLodBuilderExecutor();
 		if (executor == null)
 		{
-			this.updateQueue.addItem(updateData.chunkWrapper.getChunkPos(), updateData);
-			return;
+			return false;
 		}
 		
+		ChunkUpdateData updateData = this.updateQueue.popClosest();
 		try
 		{
 			executor.execute(() -> this.processChunkUpdate(updateData));
@@ -362,7 +373,9 @@ public class ChunkUpdateQueueManager implements AutoCloseable
 		catch (RejectedExecutionException ignore)
 		{
 			this.updateQueue.addItem(updateData.chunkWrapper.getChunkPos(), updateData);
+			return false;
 		}
+		return true;
 	}
 	
 	private void processChunkUpdate(ChunkUpdateData updateData)
@@ -431,6 +444,12 @@ public class ChunkUpdateQueueManager implements AutoCloseable
 	{
 		this.updateQueue.setCenter(newCenter);
 		this.preUpdateQueue.setCenter(newCenter);
+	}
+	
+	public void setCenterPacked(long packed)
+	{
+		this.updateQueue.setCenterPacked(packed);
+		this.preUpdateQueue.setCenterPacked(packed);
 	}
 	
 	//endregion

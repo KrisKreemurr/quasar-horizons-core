@@ -55,6 +55,16 @@ public interface IMinecraftClientWrapper extends IBindable
 	/** @return (0,0) if no player is loaded */
 	DhChunkPos getPlayerChunkPos();
 	
+	/**
+	 * @return (0,0) if no player is loaded
+	 * Quasar Horizons: default so the loader-side wrappers don't need changing; one small allocation per tick.
+	 */
+	default long getPlayerChunkPosPacked()
+	{
+		DhChunkPos pos = this.getPlayerChunkPos();
+		return com.seibel.distanthorizons.coreapi.util.BitShiftUtil.packInts(pos.getX(), pos.getZ());
+	}
+	
 	
 	
 	//================//
