@@ -60,6 +60,8 @@ public class LodBufferContainer implements AutoCloseable
 	public final long pos;
 	
 	public boolean buffersUploaded = false;
+	/** Quasar Horizons: the render-list build this container was last added to (duplicate check without a HashSet) */
+	public int quasarListStamp;
 	
 	public IVertexBufferWrapper[] vboOpaqueWrappers;
 	public IVertexBufferWrapper[] vboTransparentWrappers;

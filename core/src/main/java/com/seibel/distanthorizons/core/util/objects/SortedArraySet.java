@@ -60,6 +60,14 @@ public class SortedArraySet<E>
 		}
 	}
 	
+	/**
+	 * Quasar Horizons: add an element the caller already knows is not in the set (no HashSet insert). Don't mix with
+	 * {@link #add} between two {@link #clear}s.
+	 */
+	public void addKnownNew(E element) { this.list.add(element); }
+	
+	public void ensureCapacity(int n) { this.list.ensureCapacity(n); }
+	
 	public E get(int index) { return this.list.get(index); }
 	
 	public int size() { return this.list.size(); }

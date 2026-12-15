@@ -73,6 +73,7 @@ public class RenderBufferHandler implements AutoCloseable
 	/** temp array to prevent threading issues and prevent re-allocating the same array each frame */
 	private final ArrayList<LodRenderSection> tempProcessNodeList = new ArrayList<>();
 	
+	private static int quasarListStamp;
 	private int visibleBufferCount;
 	private int culledBufferCount;
 	private int shadowVisibleBufferCount;
@@ -205,6 +206,11 @@ public class RenderBufferHandler implements AutoCloseable
 		
 		// setup iterator with culling frustum
 		this.lodQuadTree.populateListWithEnabledRenderSections(this.tempProcessNodeList);
+		// Quasar Horizons: duplicates are filtered with a per-build stamp instead of a HashSet insert per section
+		// (that hashing was over half of this method's time, every frame)
+		int stamp = ++quasarListStamp;
+		if (stamp == 0) stamp = ++quasarListStamp;
+		this.loadedNearToFarBuffers.ensureCapacity(this.tempProcessNodeList.size());
 		for (LodRenderSection renderSection : this.tempProcessNodeList)
 		{
 			if (renderSection == null)
@@ -253,7 +259,12 @@ public class RenderBufferHandler implements AutoCloseable
 					continue;
 				}
 				
-				this.loadedNearToFarBuffers.add(bufferContainer);
+				if (bufferContainer.quasarListStamp == stamp)
+				{
+					continue;
+				}
+				bufferContainer.quasarListStamp = stamp;
+				this.loadedNearToFarBuffers.addKnownNew(bufferContainer);
 			}
 			catch (Exception e)
 			{
