@@ -683,12 +683,26 @@ public class WorldGenerationQueue implements IFullDataSourceRetrievalQueue, IDeb
 	@Override 
 	public void addDebugMenuStringsToList(List<String> messageList) { }
 	
+	/** gen-anchor-2: true while the anchor is active (progress then counts only chunks it will generate). */
+	public int quasarInProgressChunkCount()
+	{
+		int chunkCount = 0;
+		for (long pos : this.inProgressGenTasksByLodPos.keySet())
+		{
+			int chunkWidth = DhSectionPos.getBlockWidth(pos) / LodUtil.CHUNK_WIDTH;
+			chunkCount += (chunkWidth * chunkWidth);
+		}
+		return chunkCount;
+	}
+	public boolean quasarAnchorActive() { return QUASAR_ANCHOR && this.quasarAnchor != null && !com.seibel.distanthorizons.core.util.threading.QuasarThreads.isPregen(); }
+	
 	@Override
 	public int getQueuedChunkCount()
 	{
 		int chunkCount = 0;
 		for (long pos : this.waitingTaskByPos.keySet())
 		{
+			if (!this.quasarEligible(pos)) continue; // gen-anchor-2: held until the anchor moves
 			int chunkWidth = DhSectionPos.getBlockWidth(pos) / LodUtil.CHUNK_WIDTH;
 			chunkCount += (chunkWidth * chunkWidth);
 		}

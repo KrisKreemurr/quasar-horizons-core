@@ -98,8 +98,19 @@ public abstract class AbstractLodRequestState
 	private void sendRetrievalProgress()
 	{
 		// format the remaining chunks
-		long remainingChunkCount = this.retrievalQueue.getRetrievalEstimatedRemainingChunkCount();
-		remainingChunkCount += this.retrievalQueue.getQueuedChunkCount();
+		long remainingChunkCount;
+		if (this.retrievalQueue instanceof WorldGenerationQueue wgq && wgq.quasarAnchorActive())
+		{
+			// gen-anchor-2: only what the anchor lets run; held far-edge chunks aren't "left" to generate now
+			remainingChunkCount = this.retrievalQueue.getQueuedChunkCount()
+				+ wgq.quasarInProgressChunkCount();
+			if (remainingChunkCount == 0) return; // nothing being generated: no message
+		}
+		else
+		{
+			remainingChunkCount = this.retrievalQueue.getRetrievalEstimatedRemainingChunkCount();
+			remainingChunkCount += this.retrievalQueue.getQueuedChunkCount();
+		}
 		String remainingChunkCountStr = F3Screen.NUMBER_FORMAT.format(remainingChunkCount);
 		
 		String message = "DH is "+this.retrievalQueue.getRetrievalTypeName()+". ";
