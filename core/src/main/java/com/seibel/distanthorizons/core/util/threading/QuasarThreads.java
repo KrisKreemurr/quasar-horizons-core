@@ -16,8 +16,19 @@ public final class QuasarThreads
 	
 	private QuasarThreads() {}
 	
-	/** Every CPU thread: the size of DH's pools and the limit while generating. */
-	public static int fullThreads() { return Math.max(1, Runtime.getRuntime().availableProcessors()); }
+	/**
+	 * The limit while generating (adaptive-threads-3): every CPU thread except a reserve for the render
+	 * thread, the integrated server and Minecraft's section builders. All 24 threads starved the render
+	 * thread while walking into new terrain (every render-thread timer ~2-3x slower, 0.1% lows 23 FPS).
+	 * Reserve = a quarter of the threads, at least 4 (24 -> 18). -Dquasarhorizons.genThreads=N overrides.
+	 */
+	public static int fullThreads()
+	{
+		int cores = Math.max(1, Runtime.getRuntime().availableProcessors());
+		Integer forced = Integer.getInteger("quasarhorizons.genThreads");
+		if (forced != null && forced > 0) return Math.min(forced, cores);
+		return Math.max(1, cores - Math.max(4, cores / 4));
+	}
 	
 	/** The player's preset. */
 	public static int configuredThreads() { return Math.max(1, Config.Common.MultiThreading.numberOfThreads.get()); }
@@ -36,5 +47,5 @@ public final class QuasarThreads
 	}
 	
 	/** Thread pool size: big enough for the generating limit. */
-	public static int poolSize() { return ADAPTIVE ? Math.max(configuredThreads(), fullThreads()) : configuredThreads(); }
+	public static int poolSize() { return ADAPTIVE ? Math.max(configuredThreads(), Math.max(1, Runtime.getRuntime().availableProcessors())) : configuredThreads(); }
 }
