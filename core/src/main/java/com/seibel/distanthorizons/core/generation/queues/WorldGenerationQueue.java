@@ -277,7 +277,11 @@ public class WorldGenerationQueue implements IFullDataSourceRetrievalQueue, IDeb
 		}
 		
 		// queue more tasks if any of the threads are available
-		int worldGenThreadCount = Math.max(Config.Common.MultiThreading.numberOfThreads.get(), 1);
+		if (!this.waitingTaskByPos.isEmpty() || !this.inProgressGenTasksByLodPos.isEmpty())
+		{
+			com.seibel.distanthorizons.core.util.threading.QuasarThreads.markGenerating(); // adaptive-threads-2
+		}
+		int worldGenThreadCount = com.seibel.distanthorizons.core.util.threading.QuasarThreads.limit();
 		return this.inProgressGenTasksByLodPos.size() > worldGenThreadCount;
 	}
 	/**

@@ -77,28 +77,16 @@ public class PriorityTaskPicker
 	 * Running tasks are never interrupted; the limit only gates starting new ones. Off with
 	 * -Dquasarhorizons.adaptiveThreads=false.
 	 */
-	private static final boolean QUASAR_ADAPTIVE = !"false".equals(System.getProperty("quasarhorizons.adaptiveThreads"));
-	private static final int QUASAR_BUSY_QUEUE = 16;
-	private static final long QUASAR_BUSY_HOLD_NS = 3_000_000_000L;
-	private volatile long quasarBusyUntil;
-	
+	// adaptive-threads-2: limit comes from QuasarThreads (preset normally, every thread while
+	// terrain is generating); a backlog on the world gen executor also counts as generating
 	private int quasarThreadLimit()
 	{
-		int configured = Config.Common.MultiThreading.numberOfThreads.get();
-		if (!QUASAR_ADAPTIVE) return configured;
-		int low = Math.max(1, Runtime.getRuntime().availableProcessors() / 4);
-		if (configured <= low) return configured;
-		int queued = 0;
-		for (Executor e : this.executors)
+		Executor worldGen = ThreadPoolUtil.getWorldGenExecutor();
+		if (worldGen != null && worldGen.taskQueue.size() > 0)
 		{
-			queued += e.taskQueue.size();
+			QuasarThreads.markGenerating();
 		}
-		long now = System.nanoTime();
-		if (queued >= QUASAR_BUSY_QUEUE)
-		{
-			this.quasarBusyUntil = now + QUASAR_BUSY_HOLD_NS;
-		}
-		return now < this.quasarBusyUntil ? configured : low;
+		return QuasarThreads.limit();
 	}
 	
 	/**
@@ -323,7 +311,7 @@ public class PriorityTaskPicker
 		private RateLimitedThreadPoolExecutor createThreadPool()
 		{
 			return new RateLimitedThreadPoolExecutor(
-					Config.Common.MultiThreading.numberOfThreads.get(),
+					QuasarThreads.poolSize(),
 					new DhThreadFactory(this.name, Config.Common.MultiThreading.threadPriority.get(), false),
 					new ArrayBlockingQueue<>(Runtime.getRuntime().availableProcessors())
 			);
@@ -386,7 +374,7 @@ public class PriorityTaskPicker
 		
 		public int getQueueSize() { return this.taskQueue.size(); }
 		/** number of threads */
-		public int getPoolSize() { return Config.Common.MultiThreading.numberOfThreads.get(); }
+		public int getPoolSize() { return QuasarThreads.limit(); }
 		
 		public int getRunningTaskCount() { return this.runningTasksRef.get(); }
 		public int getCompletedTaskCount() { return this.completedTasksRef.get(); }

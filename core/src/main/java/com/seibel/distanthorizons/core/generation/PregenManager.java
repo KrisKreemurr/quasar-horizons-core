@@ -129,7 +129,8 @@ public class PregenManager
 		
 		private void fillPendingQueue()
 		{
-			while (!this.isDone() && this.pendingGenerations.size() < Config.Common.MultiThreading.numberOfThreads.get())
+			if (!this.isDone()) com.seibel.distanthorizons.core.util.threading.QuasarThreads.markGenerating(); // adaptive-threads-2
+			while (!this.isDone() && this.pendingGenerations.size() < com.seibel.distanthorizons.core.util.threading.QuasarThreads.limit())
 			{
 				int nextSpiralIndex = this.nextSectionSpiralIndex.getAndIncrement();
 				if (nextSpiralIndex > this.sectionsToGenerate)

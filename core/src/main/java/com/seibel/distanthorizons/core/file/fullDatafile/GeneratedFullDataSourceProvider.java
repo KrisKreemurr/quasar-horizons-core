@@ -202,7 +202,7 @@ public class GeneratedFullDataSourceProvider extends FullDataSourceProviderV2 im
 	}
 	
 	public static int getMaxRetrievalQueueCount() 
-	{ return MAX_RETRIEVAL_REQUESTS_PER_THREAD * Config.Common.MultiThreading.numberOfThreads.get(); }
+	{ return MAX_RETRIEVAL_REQUESTS_PER_THREAD * com.seibel.distanthorizons.core.util.threading.QuasarThreads.limit(); } // adaptive-threads-2
 	
 	
 	
