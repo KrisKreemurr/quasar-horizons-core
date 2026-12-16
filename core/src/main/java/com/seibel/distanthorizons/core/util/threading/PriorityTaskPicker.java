@@ -71,6 +71,37 @@ public class PriorityTaskPicker
 	}
 	
 	/**
+	 * Quasar Horizons adaptive-threads-1: the configured thread count (the preset, e.g. "I Paid For The Whole CPU")
+	 * is used only while there's a backlog (new terrain to generate or load); otherwise at most the Low Impact share
+	 * (a quarter of the logical cores) runs at once, so idle-time LOD work doesn't compete with the render thread.
+	 * Running tasks are never interrupted; the limit only gates starting new ones. Off with
+	 * -Dquasarhorizons.adaptiveThreads=false.
+	 */
+	private static final boolean QUASAR_ADAPTIVE = !"false".equals(System.getProperty("quasarhorizons.adaptiveThreads"));
+	private static final int QUASAR_BUSY_QUEUE = 16;
+	private static final long QUASAR_BUSY_HOLD_NS = 3_000_000_000L;
+	private volatile long quasarBusyUntil;
+	
+	private int quasarThreadLimit()
+	{
+		int configured = Config.Common.MultiThreading.numberOfThreads.get();
+		if (!QUASAR_ADAPTIVE) return configured;
+		int low = Math.max(1, Runtime.getRuntime().availableProcessors() / 4);
+		if (configured <= low) return configured;
+		int queued = 0;
+		for (Executor e : this.executors)
+		{
+			queued += e.taskQueue.size();
+		}
+		long now = System.nanoTime();
+		if (queued >= QUASAR_BUSY_QUEUE)
+		{
+			this.quasarBusyUntil = now + QUASAR_BUSY_HOLD_NS;
+		}
+		return now < this.quasarBusyUntil ? configured : low;
+	}
+	
+	/**
 	 * Tries to start the next queued task
 	 * for one of the available executors.
 	 */
@@ -102,6 +133,8 @@ public class PriorityTaskPicker
 			
 			// fill up executors that have run for less time first,
 			// this prevents long-running tasks from taking up all the CPU time
+			// adaptive-threads-1: once per pick (queue sizes are O(n) to count)
+			int threadLimit = this.quasarThreadLimit();
 			Iterator<Executor> iterator = this.getExecutorIteratorSortedByShortestTotalRunTime();
 			while (iterator.hasNext())
 			{
@@ -119,7 +152,7 @@ public class PriorityTaskPicker
 				// start tasks until we're running as many threads as acceptable by the config,
 				// or until this executor is empty,
 				// or until we should move on to the next executor
-				while (this.occupiedThreadsRef.get() < Config.Common.MultiThreading.numberOfThreads.get()
+				while (this.occupiedThreadsRef.get() < threadLimit
 						&& (task = executor.taskQueue.poll()) != null)
 				{
 					try
