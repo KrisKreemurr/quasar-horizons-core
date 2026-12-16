@@ -33,6 +33,11 @@ public final class QuasarThreads
 	/** The player's preset. */
 	public static int configuredThreads() { return Math.max(1, Config.Common.MultiThreading.numberOfThreads.get()); }
 	
+	private static volatile long pregenUntil;
+	/** gen-anchor-1: DH's pregen is running (its area may lie outside the generation anchor). */
+	public static void markPregen() { pregenUntil = System.nanoTime() + HOLD_NS; markGenerating(); }
+	public static boolean isPregen() { return System.nanoTime() < pregenUntil; }
+	
 	/** Called whenever terrain generation work is waiting or running. */
 	public static void markGenerating() { busyUntil = System.nanoTime() + HOLD_NS; }
 	

@@ -88,6 +88,32 @@ public class WorldGenerationQueue implements IFullDataSourceRetrievalQueue, IDeb
 	private final ExecutorService queueingThread = ThreadUtil.makeSingleThreadPool("World Gen Queue");
 	private boolean generationQueueRunning = false;
 	private DhBlockPos2D generationTargetPos = DhBlockPos2D.ZERO;
+	
+	// gen-anchor-1: generation hysteresis. Generation is centred on a fixed anchor instead of the player;
+	// sections farther than the LOD radius from the anchor wait. The anchor moves to the player once they are
+	// a quarter of the radius away from it, so walking around a base generates nothing and the leading edge
+	// is generated in batches. Rendering stays centred on the player.
+	// -Dquasarhorizons.genAnchor=false: stock behaviour; -Dquasarhorizons.genAnchorFraction=0.5 for half.
+	private static final boolean QUASAR_ANCHOR = !"false".equals(System.getProperty("quasarhorizons.genAnchor"));
+	private static final double QUASAR_ANCHOR_FRACTION = quasarFraction();
+	private volatile DhBlockPos2D quasarAnchor = null;
+	private static double quasarFraction()
+	{
+		try { return Math.max(0.05, Math.min(1.0, Double.parseDouble(System.getProperty("quasarhorizons.genAnchorFraction", "0.25")))); }
+		catch (NumberFormatException e) { return 0.25; }
+	}
+	private static int quasarRadiusBlocks()
+	{
+		return Math.max(16, com.seibel.distanthorizons.core.config.Config.Client.Advanced.Graphics.Quality.lodChunkRenderDistanceRadius.get() * 16);
+	}
+	/** True if this task may generate now (inside the LOD radius around the anchor). */
+	private boolean quasarEligible(long pos)
+	{
+		DhBlockPos2D anchor = this.quasarAnchor;
+		if (!QUASAR_ANCHOR || anchor == null || com.seibel.distanthorizons.core.util.threading.QuasarThreads.isPregen()) return true;
+		int dist = DhSectionPos.getCenterBlockPos(pos).chebyshevDist(anchor) - DhSectionPos.getBlockWidth(pos) / 2;
+		return dist <= quasarRadiusBlocks();
+	}
 		
 	/** just used for rendering to the F3 menu */
 	private long estimatedRemainingChunkCount = 0;
@@ -222,6 +248,11 @@ public class WorldGenerationQueue implements IFullDataSourceRetrievalQueue, IDeb
 	{
 		// update the target pos
 		this.generationTargetPos = targetPos;
+		DhBlockPos2D anchor = this.quasarAnchor;
+		if (anchor == null || targetPos.chebyshevDist(anchor) > quasarRadiusBlocks() * QUASAR_ANCHOR_FRACTION)
+		{
+			this.quasarAnchor = targetPos; // gen-anchor-1: re-centre generation
+		}
 		
 		// needs to be called at least once to start the queue
 		this.tryQueueNewWorldGenRequestsAsync();
@@ -277,7 +308,7 @@ public class WorldGenerationQueue implements IFullDataSourceRetrievalQueue, IDeb
 		}
 		
 		// queue more tasks if any of the threads are available
-		if (!this.waitingTaskByPos.isEmpty() || !this.inProgressGenTasksByLodPos.isEmpty())
+		if (!this.inProgressGenTasksByLodPos.isEmpty()) // gen-anchor-1: held tasks don't count
 		{
 			com.seibel.distanthorizons.core.util.threading.QuasarThreads.markGenerating(); // adaptive-threads-2
 		}
@@ -302,6 +333,10 @@ public class WorldGenerationQueue implements IFullDataSourceRetrievalQueue, IDeb
 			(Map.Entry<Long, DataSourceRetrievalTask> entry) ->
 			{ 
 				DataSourceRetrievalTask task = entry.getValue();
+				if (!this.quasarEligible(task.pos))
+				{
+					return new TaskDistancePair(entry.getValue(), Integer.MAX_VALUE); // gen-anchor-1: waits
+				}
 				int distance = DhSectionPos.getCenterBlockPos(task.pos).chebyshevDist(targetPos);
 				distance /= DhSectionPos.getDetailLevel(task.pos); // generate low detail LODs first 
 				return new TaskDistancePair(entry.getValue(), distance);
@@ -317,6 +352,11 @@ public class WorldGenerationQueue implements IFullDataSourceRetrievalQueue, IDeb
 			// the waitingTasks was modified while this check was running
 			return false;
 		}
+		if (closestTaskPair.dist == Integer.MAX_VALUE)
+		{
+			return false; // gen-anchor-1: everything waiting is outside the anchor's radius
+		}
+		com.seibel.distanthorizons.core.util.threading.QuasarThreads.markGenerating();
 		DataSourceRetrievalTask closestTask = closestTaskPair.task;
 		
 		// remove the task we found, we are going to start it and don't want to run it multiple times
