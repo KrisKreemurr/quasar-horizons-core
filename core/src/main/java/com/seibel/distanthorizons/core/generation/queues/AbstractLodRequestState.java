@@ -99,7 +99,8 @@ public abstract class AbstractLodRequestState
 	{
 		// format the remaining chunks
 		long remainingChunkCount;
-		if (this.retrievalQueue instanceof WorldGenerationQueue wgq && wgq.quasarAnchorActive())
+		WorldGenerationQueue wgq = (this.retrievalQueue instanceof WorldGenerationQueue) ? (WorldGenerationQueue) this.retrievalQueue : null;
+		if (wgq != null && wgq.quasarAnchorActive())
 		{
 			// gen-anchor-2: only what the anchor lets run; held far-edge chunks aren't "left" to generate now
 			remainingChunkCount = this.retrievalQueue.getQueuedChunkCount()
