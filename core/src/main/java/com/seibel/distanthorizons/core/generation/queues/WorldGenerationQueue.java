@@ -91,15 +91,15 @@ public class WorldGenerationQueue implements IFullDataSourceRetrievalQueue, IDeb
 	
 	// gen-anchor-1: generation hysteresis. Generation is centred on a fixed anchor instead of the player;
 	// sections farther than the LOD radius from the anchor wait. The anchor moves to the player once they are
-	// a quarter of the radius away from it, so walking around a base generates nothing and the leading edge
+	// half the radius away from it (gen-anchor-3; was a quarter), so walking around a base generates nothing and the leading edge
 	// is generated in batches. Rendering stays centred on the player.
-	// -Dquasarhorizons.genAnchor=false: stock behaviour; -Dquasarhorizons.genAnchorFraction=0.5 for half.
+	// -Dquasarhorizons.genAnchor=false: stock behaviour; -Dquasarhorizons.genAnchorFraction=0.25 for a quarter.
 	private static final boolean QUASAR_ANCHOR = !"false".equals(System.getProperty("quasarhorizons.genAnchor"));
 	private static final double QUASAR_ANCHOR_FRACTION = quasarFraction();
 	private volatile DhBlockPos2D quasarAnchor = null;
 	private static double quasarFraction()
 	{
-		try { return Math.max(0.05, Math.min(1.0, Double.parseDouble(System.getProperty("quasarhorizons.genAnchorFraction", "0.25")))); }
+		try { return Math.max(0.05, Math.min(1.0, Double.parseDouble(System.getProperty("quasarhorizons.genAnchorFraction", "0.5")))); }
 		catch (NumberFormatException e) { return 0.25; }
 	}
 	private static int quasarRadiusBlocks()
